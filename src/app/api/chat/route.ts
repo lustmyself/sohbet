@@ -24,9 +24,10 @@ export async function POST(request: Request) {
   const user = auth.user;
   if (!user) return Response.json({ error: "Devam etmek için giriş yap." }, { status: 401 });
 
-  const { data: left, error: quotaErr } = await supabase.rpc("consume_allowance", { kind: "message" });
-  if (quotaErr) return Response.json({ error: "Şu an yanıt veremiyorum." }, { status: 500 });
-  if (left === -1) return Response.json({ error: "Bugünkü mesaj hakkın bitti.", code: "limit" }, { status: 429 });
+  // Cheap check first, so a user with no messages left never triggers a paid model call.
+  if ((await remainingMessages(supabase, user.id)) <= 0) {
+    return Response.json({ error: "Bugünkü mesaj hakkın bitti.", code: "limit" }, { status: 429 });
+  }
 
   const conv = await latestConversation(supabase, user.id, character.id, true);
   if (!conv) return Response.json({ error: "Sohbet açılamadı." }, { status: 500 });
@@ -40,15 +41,24 @@ export async function POST(request: Request) {
   const history: Turn[] = [...((rows ?? []).reverse() as Turn[]), { role: "user", text }];
   while (history.length && history[0].role !== "user") history.shift();
 
-  await supabase.from("messages").insert({ conversation_id: conv, user_id: user.id, role: "user", text });
-
   let upstream: ReadableStream<Uint8Array>;
   try {
     upstream = await replyStream(system, history);
   } catch (e) {
+    // The model failed before replying: nothing is charged to the user's allowance.
     console.error(e);
-    return Response.json({ error: "Yanıt üretilemedi." }, { status: 502 });
+    return Response.json({ error: "Yanıt üretilemedi, birazdan tekrar dene." }, { status: 502 });
   }
+
+  const { data: left, error: quotaErr } = await supabase.rpc("consume_allowance", { kind: "message" });
+  if (quotaErr || left === -1) {
+    upstream.cancel().catch(() => {});
+    return quotaErr
+      ? Response.json({ error: "Şu an yanıt veremiyorum." }, { status: 500 })
+      : Response.json({ error: "Bugünkü mesaj hakkın bitti.", code: "limit" }, { status: 429 });
+  }
+
+  await supabase.from("messages").insert({ conversation_id: conv, user_id: user.id, role: "user", text });
 
   // Pass the reply through to the browser and save it once it is complete.
   const dec = new TextDecoder();
@@ -74,6 +84,18 @@ export async function POST(request: Request) {
       "X-Messages-Left": String(left),
     },
   });
+}
+
+async function remainingMessages(supabase: Awaited<ReturnType<typeof supabaseServer>>, userId: string) {
+  const day = new Date().toLocaleDateString("en-CA", { timeZone: "Europe/Istanbul" });
+  const [{ data: profile }, { data: limits }, { data: usage }] = await Promise.all([
+    supabase.from("profiles").select("plan, premium_until").eq("id", userId).maybeSingle(),
+    supabase.from("plan_limits").select("*"),
+    supabase.from("daily_usage").select("messages").eq("user_id", userId).eq("day", day).maybeSingle(),
+  ]);
+  const premium = profile?.plan === "premium" && (!profile.premium_until || new Date(profile.premium_until) > new Date());
+  const lim = limits?.find((l) => l.plan === (premium ? "premium" : "free"))?.messages_per_day ?? 0;
+  return lim - (usage?.messages ?? 0);
 }
 
 async function demoMode(system: string, raw: unknown) {

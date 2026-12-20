@@ -26,7 +26,7 @@ function mockStream(userText: string): ReadableStream<Uint8Array> {
 }
 
 async function geminiStream(key: string, system: string, history: Turn[]): Promise<ReadableStream<Uint8Array>> {
-  const model = process.env.GEMINI_MODEL || "gemini-2.5-flash-lite";
+  const model = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
   const res = await fetch(
     `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse`,
     {
