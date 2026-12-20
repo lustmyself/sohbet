@@ -20,9 +20,16 @@ export async function POST(request: Request) {
   if (!text) return Response.json({ error: "Mesaj boş olamaz." }, { status: 400 });
 
   const supabase = await supabaseServer();
-  const { data: auth } = await supabase.auth.getUser();
+  const { data: auth, error: authErr } = await supabase.auth.getUser();
   const user = auth.user;
-  if (!user) return Response.json({ error: "Devam etmek için giriş yap." }, { status: 401 });
+  if (!user) {
+    // A network problem reaching Supabase is not the same as being signed out.
+    if (authErr && authErr.name !== "AuthSessionMissingError" && (authErr.status ?? 0) !== 401 && (authErr.status ?? 0) !== 403) {
+      console.error("Supabase auth check failed:", authErr.name, authErr.status, authErr.message);
+      return Response.json({ error: "Bağlantı sorunu oldu, tekrar dener misin?" }, { status: 503 });
+    }
+    return Response.json({ error: "Devam etmek için giriş yap." }, { status: 401 });
+  }
 
   // Cheap check first, so a user with no messages left never triggers a paid model call.
   if ((await remainingMessages(supabase, user.id)) <= 0) {
