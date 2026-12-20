@@ -129,7 +129,10 @@ export default function Chat({ character }: { character: Character }) {
       const res = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: text }),
+        body: JSON.stringify({
+          characterId: character.id,
+          history: [...msgs, userMsg].map((m) => ({ role: m.role, text: m.text })),
+        }),
       });
       if (!res.ok || !res.body) throw new Error();
       const reader = res.body.getReader();

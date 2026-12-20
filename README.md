@@ -13,6 +13,10 @@ npm run dev
 
 Sonra tarayıcıda http://localhost:3000 adresini aç.
 
+## Gerçek yapay zekâyı açmak
+
+`.env.example` dosyasını `.env.local` adıyla kopyala ve `GEMINI_API_KEY` satırına kendi anahtarını yaz. Anahtar yoksa site ücretsiz örnek yanıtlarla çalışmaya devam eder. Anahtarı kimseyle paylaşma, bu dosya GitHub'a yüklenmez.
+
 ## Neler var
 
 - Karakter sayfası ve sohbet ekranı (Defne)
@@ -24,6 +28,5 @@ Sonra tarayıcıda http://localhost:3000 adresini aç.
 
 ## Sonraki adımlar
 
-- `src/lib/mockReply.ts` yerine gerçek model çağrısı (`src/app/api/chat/route.ts`)
 - Hakların sunucuda (Supabase) tutulması
 - Premium için gerçek ses servisi
