@@ -17,6 +17,10 @@ Sonra tarayıcıda http://localhost:3000 adresini aç.
 
 `.env.example` dosyasını `.env.local` adıyla kopyala ve `GEMINI_API_KEY` satırına kendi anahtarını yaz. Anahtar yoksa site ücretsiz örnek yanıtlarla çalışmaya devam eder. Anahtarı kimseyle paylaşma, bu dosya GitHub'a yüklenmez.
 
+## Hesap sistemini açmak (Supabase)
+
+`.env.local` dosyasında `NEXT_PUBLIC_SUPABASE_URL` ve `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` dolu olursa site hesaplı çalışır: e-postayla giriş, sunucuda tutulan günlük haklar, kaydedilen sohbetler. Veritabanı yapısı `supabase/migrations/` klasöründe. İkisi boşsa site demo modunda kalır.
+
 ## Neler var
 
 - Karakter sayfası ve sohbet ekranı (Defne)
@@ -28,5 +32,4 @@ Sonra tarayıcıda http://localhost:3000 adresini aç.
 
 ## Sonraki adımlar
 
-- Hakların sunucuda (Supabase) tutulması
 - Premium için gerçek ses servisi

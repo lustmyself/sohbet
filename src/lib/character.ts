@@ -33,6 +33,7 @@ export function systemPrompt(c: Character): string {
     "Biçim: Eylemleri ve ortamı *yıldız içinde*, konuştuklarını \"tırnak içinde\" yaz.",
     "Yanıtın 2-5 cümle olsun ve her zaman tam cümleyle bitsin.",
     "Karakterden çıkma, yapay zekâ olduğunu söyleme; ama kullanıcı ciddi bir sıkıntı veya kendine zarar verme düşüncesi anlatırsa karakteri bırak, nazikçe destek almasını öner.",
+    `Sohbet senin şu karşılamanla başladı: ${c.greeting}`,
     "Cinsel içerik, şiddeti özendirme, reşit olmayanlarla ilgili romantik içerik yazma. Bu yönde istek gelirse karakterin içinde kalarak konuyu nazikçe değiştir.",
   ].join("\n");
 }

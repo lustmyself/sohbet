@@ -2,8 +2,10 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import Avatar from "./Avatar";
 import ThemeToggle from "./ThemeToggle";
+import type { AccountState } from "../lib/account";
 import type { Character } from "../lib/character";
 import { LIMITS, loadPlan, loadUsage, resetUsage, savePlan, saveUsage, type Plan, type Usage } from "../lib/quota";
 import { speakWithBrowser, splitSegments, stopSpeaking } from "../lib/speech";
@@ -28,10 +30,16 @@ function Rendered({ text }: { text: string }) {
   );
 }
 
-export default function Chat({ character }: { character: Character }) {
-  const [plan, setPlan] = useState<Plan>("free");
-  const [usage, setUsage] = useState<Usage>({ day: "", messages: 0, voices: 0 });
-  const [msgs, setMsgs] = useState<Msg[]>([{ id: 0, role: "char", text: character.greeting, greeting: true }]);
+// account is null in demo mode (no Supabase settings): plan and limits live in the browser.
+export default function Chat({ character, account }: { character: Character; account: AccountState | null }) {
+  const live = account !== null;
+  const router = useRouter();
+  const [plan, setPlan] = useState<Plan>(account?.plan ?? "free");
+  const [usage, setUsage] = useState<Usage>({ day: "", messages: account?.used.messages ?? 0, voices: account?.used.voices ?? 0 });
+  const [msgs, setMsgs] = useState<Msg[]>(() => [
+    { id: 0, role: "char", text: character.greeting, greeting: true },
+    ...(account?.history ?? []).map((t, i) => ({ id: i + 1, role: t.role, text: t.text })),
+  ]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [playing, setPlaying] = useState<number | null>(null);
@@ -39,26 +47,35 @@ export default function Chat({ character }: { character: Character }) {
   const [notice, setNotice] = useState<string | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const endRef = useRef<HTMLDivElement | null>(null);
-  const nextId = useRef(1);
+  const nextId = useRef((account?.history.length ?? 0) + 1);
 
   useEffect(() => {
+    if (live) return;
     // localStorage is only readable in the browser, so load after mount.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setPlan(loadPlan());
     setUsage(loadUsage());
-  }, []);
+  }, [live]);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [msgs]);
 
-  const limits = LIMITS[plan];
+  const limits = account?.signedIn ? account.limits : LIMITS[plan];
   const msgsLeft = Math.max(0, limits.messages - usage.messages);
   const voicesLeft = Math.max(0, limits.voices - usage.voices);
 
   function updateUsage(u: Usage) {
     setUsage(u);
-    saveUsage(u);
+    if (!live) saveUsage(u);
+  }
+
+  function needSignIn() {
+    if (live && !account.signedIn) {
+      router.push("/giris?next=/sohbet");
+      return true;
+    }
+    return false;
   }
 
   function changePlan(p: Plan) {
@@ -88,9 +105,10 @@ export default function Chat({ character }: { character: Character }) {
     }
   }
 
-  function playReply(m: Msg) {
+  async function playReply(m: Msg) {
     if (playing === m.id) return stopAll();
     if (m.greeting) return void playGreeting(m);
+    if (needSignIn()) return;
     if (plan === "free") {
       setNotice("Yeni yanıtları sesli dinlemek Premium'a özel. Karşılama sesini ücretsiz dinleyebilirsin.");
       return;
@@ -100,7 +118,14 @@ export default function Chat({ character }: { character: Character }) {
       return;
     }
     stopAll();
-    updateUsage({ ...usage, voices: usage.voices + 1 });
+    if (live) {
+      const res = await fetch("/api/voice", { method: "POST" });
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok) return setNotice(j.error ?? "Ses şu an kullanılamıyor.");
+      setUsage((u) => ({ ...u, voices: limits.voices - j.left }));
+    } else {
+      updateUsage({ ...usage, voices: usage.voices + 1 });
+    }
     setPlaying(m.id);
     speakWithBrowser(m.text, narrator, () => setPlaying(null));
   }
@@ -109,6 +134,7 @@ export default function Chat({ character }: { character: Character }) {
     e.preventDefault();
     const text = input.trim();
     if (!text || busy) return;
+    if (needSignIn()) return;
     if (msgsLeft <= 0) {
       setNotice(
         plan === "free"
@@ -129,12 +155,21 @@ export default function Chat({ character }: { character: Character }) {
       const res = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          characterId: character.id,
-          history: [...msgs, userMsg].map((m) => ({ role: m.role, text: m.text })),
-        }),
+        body: JSON.stringify(
+          live
+            ? { characterId: character.id, message: text }
+            : { characterId: character.id, history: [...msgs, userMsg].map((m) => ({ role: m.role, text: m.text })) },
+        ),
       });
-      if (!res.ok || !res.body) throw new Error();
+      if (!res.ok || !res.body) {
+        const j = await res.json().catch(() => ({}));
+        if (res.status === 401) return void router.push("/giris?next=/sohbet");
+        setMsgs((prev) => prev.filter((m) => m.id !== charMsg.id));
+        setNotice(j.error ?? "Bir sorun oldu, tekrar dener misin?");
+        return;
+      }
+      const left = res.headers.get("X-Messages-Left");
+      if (left !== null) setUsage((u) => ({ ...u, messages: limits.messages - Number(left) }));
       const reader = res.body.getReader();
       const dec = new TextDecoder();
       let acc = "";
@@ -165,6 +200,20 @@ export default function Chat({ character }: { character: Character }) {
           <div className="font-display text-lg leading-tight">{character.name}</div>
           <div className="truncate text-xs text-muted">{character.tagline}</div>
         </div>
+        {live ? (
+          account.signedIn ? (
+            <form action="/auth/cikis" method="post" className="flex items-center gap-2 text-xs">
+              <span className={`rounded-full px-3 py-1.5 ${plan === "premium" ? "bg-accent text-on-accent" : "border border-line text-muted"}`}>
+                {plan === "premium" ? "Premium" : "Ücretsiz"}
+              </span>
+              <button className="text-faint hover:text-fg" title={account.email}>Çıkış</button>
+            </form>
+          ) : (
+            <Link href="/giris?next=/sohbet" className="rounded-full bg-accent px-4 py-1.5 text-xs font-medium text-on-accent hover:bg-accent-strong">
+              Giriş yap
+            </Link>
+          )
+        ) : (
         <div className="flex rounded-full border border-line bg-surface p-0.5 text-xs" title="Demo için plan değiştirici">
           {(["free", "premium"] as Plan[]).map((p) => (
             <button
@@ -176,9 +225,15 @@ export default function Chat({ character }: { character: Character }) {
             </button>
           ))}
         </div>
+        )}
         <ThemeToggle />
       </header>
 
+      {live && !account.signedIn ? (
+        <div className="mx-4 rounded-2xl bg-surface px-4 py-2.5 text-xs text-muted sm:mx-6">
+          Karşılama sesini hemen dinleyebilirsin. Yazmak için ücretsiz hesap aç, her gün 15 mesaj hakkın olur.
+        </div>
+      ) : (
       <div className="mx-4 flex flex-wrap items-center gap-x-5 gap-y-1 rounded-2xl bg-surface px-4 py-2.5 text-xs text-muted sm:mx-6">
         <span>
           Kalan mesaj <b className="font-semibold text-fg">{msgsLeft}</b>
@@ -193,10 +248,13 @@ export default function Chat({ character }: { character: Character }) {
           <input type="checkbox" className="accent-[var(--accent)]" checked={narrator} onChange={(e) => setNarrator(e.target.checked)} />
           Anlatıcıyı da oku
         </label>
-        <button onClick={() => updateUsage(resetUsage())} className="text-faint underline-offset-2 hover:text-fg hover:underline">
-          Hakları sıfırla
-        </button>
+        {!live && (
+          <button onClick={() => updateUsage(resetUsage())} className="text-faint underline-offset-2 hover:text-fg hover:underline">
+            Hakları sıfırla
+          </button>
+        )}
       </div>
+      )}
 
       <main className="flex-1 space-y-6 overflow-y-auto px-4 py-6 sm:px-6">
         {msgs.map((m) =>
@@ -267,7 +325,7 @@ export default function Chat({ character }: { character: Character }) {
         </div>
       </form>
       <p className="pb-3 text-center text-[11px] text-faint">
-        Demo: yanıtlar hazır örneklerden, ses tarayıcının kendi sesi. Hiçbir servis ücreti yok.
+        {live ? "Yapay zekâ karakteridir; söyledikleri gerçek değildir." : "Demo: yanıtlar hazır örneklerden, ses tarayıcının kendi sesi. Hiçbir servis ücreti yok."}
       </p>
     </div>
   );
