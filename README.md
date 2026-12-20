@@ -1,36 +1,29 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# sohbet (demo)
 
-## Getting Started
+Türkçe karakter sohbet sitesinin 0 TL'lik demosu. Yanıtlar hazır örneklerden gelir, ses tarayıcının kendi sesidir. Hiçbir ücretli servis kullanılmaz.
 
-First, run the development server:
+## Çalıştırma
 
-```bash
+Gerekli: Node.js 20 veya üstü.
+
+```
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Sonra tarayıcıda http://localhost:3000 adresini aç.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Neler var
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+- Karakter sayfası ve sohbet ekranı (Defne)
+- Yanıtların yazıldıkça akması
+- Ücretsiz / Premium demo anahtarı, günlük kalan mesaj ve ses sayacı
+- Anlatım (*...*) ve konuşma ("...") ayrımı, ikisi farklı tonda okunur
+- Ücretsiz kullanıcı yalnızca hazır karşılama sesini dinler (`public/voice/defne-karsilama.mp3`, dosya yoksa tarayıcı sesi)
+- Göz yormayan açık ve koyu tema
 
-## Learn More
+## Sonraki adımlar
 
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- `src/lib/mockReply.ts` yerine gerçek model çağrısı (`src/app/api/chat/route.ts`)
+- Hakların sunucuda (Supabase) tutulması
+- Premium için gerçek ses servisi
